@@ -302,19 +302,26 @@ video[aria-hidden='true'] { pointer-events: none; background: var(--surface-2); 
 .player__cover { background: #000; overflow: hidden; opacity: 1; transition: opacity 0.35s ease; pointer-events: none; }
 .player__cover img { width: 100%; height: 100%; object-fit: cover; filter: blur(26px) brightness(0.42) saturate(1.2); transform: scale(1.12); }
 .player.is-playing .player__cover { opacity: 0; }
-.player.is-direct .player__cover { opacity: 0; }
 .player.is-native.has-played .player__cover { opacity: 0; }
 .player.is-native.is-paused .player__shield { background: rgba(0, 0, 0, 0.35); }
 
 /* פרסומת מזוהה: הנגן מושתק ומכוסה עד שהסרטון ממשיך */
-.player.is-ad .player__cover { opacity: 1; transition: none; }
+.player.is-guard .player__cover, .player.is-ad .player__cover { opacity: 1; transition: none; }
+.player.is-guard .spinner { opacity: 1; }
+/* חלון קטן בפינה, במקום שבו יוטיוב מציג את כפתור הדילוג, כדי שאפשר יהיה ללחוץ עליו */
+.player.is-ad .player__cover, .player.is-ad .player__shield {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+        calc(100% - 250px) calc(100% - 150px), 100% calc(100% - 150px), 100% calc(100% - 40px), calc(100% - 250px) calc(100% - 40px), calc(100% - 250px) calc(100% - 150px));
+}
+.player.is-ad .player__bottom { opacity: 0; pointer-events: none; }
+.player__debug { position: absolute; left: 10px; bottom: 170px; z-index: 9; margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.8); color: #7CFC9A; font: 12px/1.5 ui-monospace, monospace; pointer-events: none; }
 .player__cover-note {
     position: absolute; inset: 0; display: none; place-items: center; align-content: center; gap: 10px;
     text-align: center; font-size: 1.15rem; font-weight: 500; color: #fff;
 }
 .player__cover-note small { display: block; color: #c3c3cc; font-size: 0.88rem; font-weight: 400; }
 .player.is-ad .player__cover-note { display: grid; }
-.player.is-ad .bigplay, .player.is-ad .spinner { opacity: 0; }
+.player.is-ad .bigplay, .player.is-ad .spinner { opacity: 0 !important; }
 
 /* הטמעה חיצונית: המסגרת מתחת לסרגל העליון, עם הפקדים של המקור */
 .player.is-embed .player__frame { top: calc(64px + env(safe-area-inset-top)); }
