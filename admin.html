@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#07070a">
+    <title>ניהול · האזור האישי</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="admin.css?v=7">
+</head>
+<body class="admin">
+
+    <div class="ambient" aria-hidden="true"></div>
+
+    <nav class="nav is-solid">
+        <a class="brand" href="./">
+            <span class="brand__mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>
+            </span>
+            <span class="brand__name">האזור האישי</span>
+            <span class="brand__tag">ניהול</span>
+        </a>
+        <div class="nav__actions">
+            <span class="conn" id="conn"><i></i><span id="conn-text">לא מחובר</span></span>
+            <button class="icon-btn" id="open-settings" title="הגדרות חיבור" aria-label="הגדרות חיבור">
+                <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+            </button>
+            <a class="btn btn--ghost btn--sm" href="./">לאתר</a>
+        </div>
+    </nav>
+
+    <main class="admin__main">
+
+        <header class="admin__head">
+            <h1>ניהול הספרייה</h1>
+            <p>הדביקו קישור ליוטיוב, סדרו את הרשימה ופרסמו. השינויים עולים לאתר תוך כדקה.</p>
+        </header>
+
+        <!-- חיבור -->
+        <section class="panel panel--connect" id="connect-panel" hidden>
+            <div class="panel__icon">
+                <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.500"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            </div>
+            <div class="panel__body">
+                <h2>חיבור חד־פעמי לפרסום</h2>
+                <p class="muted">כדי שהכפתור "פרסום" יעדכן את האתר ישירות, צריך מפתח גישה של GitHub. הוא נשמר רק בדפדפן הזה ונשלח רק ל־GitHub.</p>
+                <ol class="steps">
+                    <li>פתחו את <a id="token-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">יצירת מפתח גישה ב־GitHub</a>.</li>
+                    <li>תחת <b>Repository access</b> בחרו <b>Only select repositories</b> ואת המאגר <b id="repo-name-hint"></b>.</li>
+                    <li>תחת <b>Permissions → Repository</b> תנו ל־<b>Contents</b> הרשאת <b>Read and write</b>.</li>
+                    <li>צרו את המפתח והדביקו אותו כאן:</li>
+                </ol>
+                <form class="row" id="connect-form">
+                    <input class="input" id="token-input" type="password" placeholder="github_pat_..." autocomplete="off" spellcheck="false" dir="ltr" required>
+                    <button class="btn btn--accent" type="submit" id="connect-btn">התחברות</button>
+                </form>
+                <p class="form-msg" id="connect-msg" role="alert"></p>
+                <p class="muted small">אפשר גם לעבוד בלי חיבור: ערכו את הרשימה והורידו את הקובץ <span dir="ltr">videos.json</span> להעלאה ידנית.</p>
+            </div>
+        </section>
+
+        <!-- הוספת סרטון -->
+        <section class="panel" id="add-panel">
+            <h2>הוספת סרטון</h2>
+            <form id="add-form" novalidate>
+                <div class="row">
+                    <input class="input input--lg" id="url-input" type="text" inputmode="url" dir="ltr"
+                           placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false" aria-label="קישור לסרטון ביוטיוב">
+                    <button class="btn btn--ghost" type="button" id="paste-btn">הדבקה</button>
+                </div>
+                <p class="form-msg" id="add-msg" role="alert"></p>
+
+                <div class="preview" id="preview" hidden>
+                    <div class="preview__thumb"><img id="preview-img" alt=""></div>
+                    <div class="preview__fields">
+                        <label class="field">
+                            <span>כותרת</span>
+                            <input class="input" id="title-input" type="text" dir="auto" maxlength="200" required>
+                        </label>
+                        <div class="field-row">
+                            <label class="field">
+                                <span>קטגוריה <em>(לא חובה)</em></span>
+                                <input class="input" id="category-input" type="text" dir="auto" maxlength="40" list="category-list" placeholder="למשל: שיעורים">
+                                <datalist id="category-list"></datalist>
+                            </label>
+                            <label class="field">
+                                <span>ערוץ</span>
+                                <input class="input" id="channel-input" type="text" dir="auto" maxlength="100">
+                            </label>
+                        </div>
+                        <label class="field">
+                            <span>תיאור קצר <em>(לא חובה)</em></span>
+                            <textarea class="input" id="desc-input" dir="auto" rows="2" maxlength="400"></textarea>
+                        </label>
+                        <div class="row row--end">
+                            <label class="check"><input type="checkbox" id="top-input" checked> להציג ראשון (מומלץ)</label>
+                            <button class="btn btn--ghost btn--sm" type="button" id="cancel-add">ביטול</button>
+                            <button class="btn btn--primary" type="submit" id="add-btn">הוספה לרשימה</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- רשימה -->
+        <section class="panel">
+            <div class="panel__head">
+                <h2>הסרטונים באתר <span class="count" id="count"></span></h2>
+                <span class="muted small">הראשון ברשימה מוצג בראש האתר. גררו כדי לשנות סדר.</span>
+            </div>
+            <ul class="vlist" id="vlist" aria-live="polite"></ul>
+            <div class="empty" id="list-empty" hidden>
+                <h3>עדיין אין סרטונים</h3>
+                <p>הדביקו קישור למעלה כדי להוסיף את הראשון.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- סרגל פרסום -->
+    <div class="publish" id="publish-bar" hidden>
+        <div class="publish__text">
+            <b id="publish-title">יש שינויים שלא פורסמו</b>
+            <span class="muted small" id="publish-sub"></span>
+        </div>
+        <button class="btn btn--ghost btn--sm" id="discard-btn">ביטול שינויים</button>
+        <button class="btn btn--ghost btn--sm" id="download-btn">הורדת קובץ</button>
+        <button class="btn btn--accent" id="publish-btn">פרסום לאתר</button>
+    </div>
+
+    <!-- עריכה -->
+    <dialog class="modal" id="edit-dialog">
+        <form method="dialog" id="edit-form">
+            <h2>עריכת סרטון</h2>
+            <label class="field"><span>כותרת</span><input class="input" id="edit-title" type="text" dir="auto" maxlength="200" required></label>
+            <div class="field-row">
+                <label class="field"><span>קטגוריה</span><input class="input" id="edit-category" type="text" dir="auto" maxlength="40" list="category-list"></label>
+                <label class="field"><span>ערוץ</span><input class="input" id="edit-channel" type="text" dir="auto" maxlength="100"></label>
+            </div>
+            <label class="field"><span>תיאור קצר</span><textarea class="input" id="edit-desc" dir="auto" rows="3" maxlength="400"></textarea></label>
+            <div class="row row--end">
+                <button class="btn btn--ghost btn--sm" type="button" id="edit-cancel">ביטול</button>
+                <button class="btn btn--primary" type="submit" value="save">שמירה</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- הגדרות -->
+    <dialog class="modal" id="settings-dialog">
+        <form method="dialog" id="settings-form">
+            <h2>הגדרות חיבור</h2>
+            <p class="muted small">לאן לפרסם את הרשימה. בדרך כלל אין צורך לשנות.</p>
+            <div class="field-row">
+                <label class="field"><span>בעלים</span><input class="input" id="set-owner" type="text" dir="ltr" required></label>
+                <label class="field"><span>מאגר</span><input class="input" id="set-repo" type="text" dir="ltr" required></label>
+            </div>
+            <div class="field-row">
+                <label class="field"><span>ענף</span><input class="input" id="set-branch" type="text" dir="ltr" required></label>
+                <label class="field"><span>קובץ</span><input class="input" id="set-path" type="text" dir="ltr" required></label>
+            </div>
+            <div class="row row--end">
+                <button class="btn btn--danger btn--sm" type="button" id="disconnect-btn">התנתקות ומחיקת המפתח</button>
+                <span class="spacer"></span>
+                <button class="btn btn--ghost btn--sm" type="button" id="settings-cancel">ביטול</button>
+                <button class="btn btn--primary" type="submit" value="save">שמירה</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <script src="admin.js?v=7"></script>
+</body>
+</html>
