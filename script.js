@@ -327,7 +327,7 @@
                 width: '100%', height: '100%',
                 playerVars: {
                     autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3,
-                    playsinline: 1, disablekb: 1, fs: 0, cc_load_policy: 0, hl: 'he',
+                    playsinline: 1, disablekb: 1, fs: 0, cc_load_policy: 0, hl: 'en', mute: 1,
                     origin: location.origin, start: start || undefined,
                 },
                 events: {
@@ -340,6 +340,7 @@
                         seek: (t) => safe(() => yt.seekTo(t, true)),
                         volume: (v, muted) => safe(() => { yt.setVolume(v); muted ? yt.mute() : yt.unMute(); }),
                         rate: (r) => safe(() => yt.setPlaybackRate(r)),
+                        videoId: () => safe(() => yt.getVideoData().video_id, '') || '',
                         destroy: () => safe(() => yt.destroy()),
                     }),
                     onStateChange: (e) => { if (STATES[e.data]) emit(STATES[e.data]); },
@@ -402,7 +403,10 @@
         const vol = $('#p-vol');
         const poster = $('#player-poster');
         const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-        const AD_STALL_MS = 1500;
+        const AD_STALL_MS = 1000;
+        const DURATIONS_KEY = 'vfm:durations';
+        const durations = readJSON(DURATIONS_KEY, {});
+        const debug = new URLSearchParams(location.search).has('debug') ? root.appendChild(el('pre', { class: 'player__debug', dir: 'ltr' })) : null;
 
         let engine = null;      // מנוע הניגון הפעיל (null בהטמעה רגילה)
         let current = null;     // הסרטון הנוכחי
@@ -410,6 +414,7 @@
         let ticker = 0, idleTimer = 0, watchdog = 0, pauseTimer = 0, countdown = 0;
         let seeking = false, hasPlayed = false, lastSave = 0, speed = 1;
         let lastTime = 0, stalledFor = 0, adMode = false;
+        let guard = false, guardSince = 0, startAt = 0, coveredSince = 0;
 
         const setClass = (name, on) => root.classList.toggle(name, !!on);
 
@@ -454,7 +459,12 @@
                 if (current !== video) { created.destroy(); return; }
                 engine = created;
                 setClass('is-native', engine.kind === 'file');
-                engine.volume(prefs.volume, prefs.muted);
+                // יוטיוב מתחיל מושתק ומכוסה, ונחשף רק כשמוודאים שהסרטון עצמו מתנגן
+                guard = engine.kind === 'youtube';
+                guardSince = Date.now();
+                startAt = resume ? Math.floor(resume.t) : 0;
+                setClass('is-guard', guard);
+                engine.volume(prefs.volume, prefs.muted || guard);
                 syncVolumeUI();
                 engine.play();
                 ticker = setInterval(tick, 250);
@@ -503,14 +513,14 @@
                 // השהיה קצרה: דילוג בזמן יוצר PAUSED רגעי שלא צריך להציג
                 pauseTimer = setTimeout(() => {
                     status = 'paused';
-                    endAd();
                     root.classList.remove('is-playing', 'is-loading');
                     setClass('is-paused', true);
                     save();
                 }, 180);
             } else if (event === 'ended') {
+                // סוף של פרסומת איננו סוף הסרטון
+                if (engine && engine.kind === 'youtube' && (guard || adMode || engine.duration() - engine.time() > 3)) return;
                 status = 'ended';
-                endAd();
                 root.classList.remove('is-playing', 'is-loading', 'is-paused');
                 setClass('is-ended', true);
                 delete progress[current.id];
@@ -521,7 +531,6 @@
 
         function showError(kind) {
             clearTimeout(watchdog);
-            endAd();
             status = 'error';
             root.className = 'player has-error';
             const source = sourceOf(current);
@@ -541,34 +550,64 @@
             const d = engine.duration();
             if (!seeking) setSeekUI(t, d);
             watchForAd(t);
-            if (status === 'playing' && !adMode && Date.now() - lastSave > 5000) save();
+            if (status === 'playing' && !adMode && !guard && Date.now() - lastSave > 5000) save();
         }
 
-        /* ---------- מסך פרסומת (יוטיוב) ----------
-           יוטיוב לא מדווח על פרסומות. הסימן היחיד שנראה מבחוץ: הנגן "מנגן"
-           אבל הזמן בסרטון לא מתקדם. במצב כזה משתיקים ומכסים עד שהסרטון ממשיך. */
+        /* ---------- מגן פרסומות (יוטיוב) ----------
+           דף אינטרנט לא יכול לדלג על פרסומת בתוך הנגן של יוטיוב, אבל יכול להשתיק ולהסתיר אותה.
+           יוטיוב לא מדווח על פרסומות, אז מזהים אותן לפי מה שהנגן כן מדווח:
+           מזהה סרטון אחר, אורך אחר מהאורך הידוע של הסרטון, או שעון שלא מתקדם בזמן "ניגון".
+           בתחילת הצפייה הנגן נשאר מושתק ומכוסה עד שמוודאים שהסרטון עצמו מתנגן. */
         function watchForAd(t) {
-            if (!engine || engine.kind !== 'youtube' || seeking) return;
-            if (status !== 'playing' || root.classList.contains('is-loading')) { stalledFor = 0; lastTime = t; return; }
-            if (Math.abs(t - lastTime) < 0.01) {
-                stalledFor += 250;
-                if (stalledFor >= AD_STALL_MS && !adMode) {
-                    adMode = true;
-                    engine.volume(prefs.volume, true);
-                    setClass('is-ad', true);
-                }
-            } else {
-                stalledFor = 0;
-                endAd();
-            }
+            if (!engine || engine.kind !== 'youtube') return;
+            const d = engine.duration();
+            const id = engine.videoId();
+            const known = durations[current.id];
+            const foreign = !!id && id !== current.id;
+            const wrongLength = !!known && !!d && d < known - 2; // אורך שגדל הוא שידור חי, לא פרסומת
+            const advancing = Math.abs(t - lastTime) > 0.01;
+            const playing = status === 'playing' && !root.classList.contains('is-loading');
+            if (debug) debug.textContent = `state=${status} t=${t.toFixed(1)} d=${Math.round(d)} known=${known || '-'} id=${id || '-'}\nguard=${guard} ad=${adMode} foreign=${foreign} wrongLength=${wrongLength} stalled=${stalledFor}`;
+
+            if (!seeking) stalledFor = playing && !advancing ? stalledFor + 250 : 0;
             lastTime = t;
+            const suspicious = foreign || wrongLength || stalledFor >= AD_STALL_MS;
+
+            if (guard) {
+                const nearStart = t > startAt + 0.4 && (startAt === 0 || t > startAt - 1);
+                if (playing && advancing && !foreign && !wrongLength && nearStart) {
+                    guard = false;
+                    if (d && !known) { durations[current.id] = Math.round(d); writeJSON(DURATIONS_KEY, durations); }
+                    uncover();
+                } else if (Date.now() - guardSince > 2500 && (status === 'playing' || foreign)) {
+                    setClass('is-ad', true); // ההמתנה מתארכת — כנראה פרסומת פתיחה
+                }
+            } else if (suspicious && !adMode && status !== 'paused') {
+                adMode = true;
+                coveredSince = Date.now();
+                engine.volume(prefs.volume, true);
+                setClass('is-ad', true);
+            } else if (adMode && !suspicious && playing && advancing) {
+                uncover();
+            }
+
+            // שסתום ביטחון: אם האורך השמור שגוי, לא משאירים את הסרטון מכוסה לנצח
+            if ((guard || adMode) && wrongLength && !foreign && playing && advancing) {
+                coveredSince = coveredSince || guardSince;
+                if (Date.now() - coveredSince > 120000) {
+                    durations[current.id] = Math.round(d);
+                    writeJSON(DURATIONS_KEY, durations);
+                    guard = false;
+                    uncover();
+                }
+            }
         }
 
-        function endAd() {
-            stalledFor = 0;
-            if (!adMode) return;
+        function uncover() {
             adMode = false;
-            setClass('is-ad', false);
+            coveredSince = 0;
+            stalledFor = 0;
+            root.classList.remove('is-ad', 'is-guard');
             if (engine) engine.volume(prefs.volume, prefs.muted);
         }
 
@@ -581,7 +620,7 @@
         }
 
         function save() {
-            if (!engine || !current || !hasPlayed) return;
+            if (!engine || !current || !hasPlayed || guard || adMode) return;
             const t = engine.time();
             const d = engine.duration();
             if (!d) return;
@@ -606,7 +645,7 @@
             wake();
         }
         function applyVolume() {
-            if (engine) engine.volume(prefs.volume, prefs.muted || adMode);
+            if (engine) engine.volume(prefs.volume, prefs.muted || adMode || guard);
             writeJSON(PREFS_KEY, prefs);
             syncVolumeUI();
             wake();
@@ -705,7 +744,7 @@
             save();
             clearInterval(ticker); clearInterval(countdown);
             clearTimeout(idleTimer); clearTimeout(watchdog); clearTimeout(pauseTimer);
-            adMode = false; stalledFor = 0; lastTime = 0; speed = 1;
+            adMode = false; guard = false; coveredSince = 0; stalledFor = 0; lastTime = 0; speed = 1;
             if (engine) { engine.destroy(); engine = null; }
             frame.replaceChildren();
             status = 'idle';
