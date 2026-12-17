@@ -6,13 +6,13 @@
 
 **ספריית סרטונים פרטית, בעיצוב של שירות סטרימינג — בלי שרת, בלי התקנות, בלי הסחות דעת.**
 
-[![צפייה באתר](https://img.shields.io/badge/צפייה_באתר-ff5d73?style=for-the-badge&logo=googlechrome&logoColor=white)](https://office212.github.io/vids_for_michal/)
-[![דף ניהול](https://img.shields.io/badge/דף_ניהול-ffb45c?style=for-the-badge&logo=githubpages&logoColor=16060a)](https://office212.github.io/vids_for_michal/admin.html)
+### [🎬 &nbsp;צפייה באתר](https://office212.github.io/vids_for_michal/) &nbsp;&nbsp;·&nbsp;&nbsp; [⚙️ &nbsp;דף ניהול](https://office212.github.io/vids_for_michal/admin.html)
 
 ![HTML](https://img.shields.io/badge/HTML-111117?style=flat-square&logo=html5&logoColor=e34f26)
 ![CSS](https://img.shields.io/badge/CSS-111117?style=flat-square&logo=css3&logoColor=1572b6)
 ![JavaScript](https://img.shields.io/badge/JavaScript-111117?style=flat-square&logo=javascript&logoColor=f7df1e)
-![ללא תלויות](https://img.shields.io/badge/תלויות-0-111117?style=flat-square)
+![Zero dependencies](https://img.shields.io/badge/dependencies-0-ff5d73?style=flat-square)
+![No build step](https://img.shields.io/badge/build-none-ffb45c?style=flat-square)
 ![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-111117?style=flat-square&logo=github&logoColor=white)
 
 <br>
@@ -83,15 +83,18 @@
 
 <table>
 <tr>
-<td width="68%"><img src="docs/player.jpg" alt="הנגן"></td>
-<td width="32%" rowspan="2"><img src="docs/mobile.jpg" alt="תצוגת נייד"></td>
+<td colspan="2"><img src="docs/player.jpg" alt="הנגן"></td>
 </tr>
 <tr>
-<td><img src="docs/admin.jpg" alt="דף הניהול"></td>
+<td colspan="2" align="center"><sub><b>הנגן</b> — פקדים משלנו מעל הסרטון, בלי הממשק של יוטיוב</sub></td>
 </tr>
 <tr>
-<td align="center"><sub>הנגן · דף הניהול</sub></td>
-<td align="center"><sub>נייד</sub></td>
+<td width="72%" valign="top"><img src="docs/admin.jpg" alt="דף הניהול"></td>
+<td width="28%" valign="top"><img src="docs/mobile.jpg" alt="תצוגת נייד"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>דף הניהול</b> — מדביקים קישור והפרטים מתמלאים לבד</sub></td>
+<td align="center"><sub><b>נייד</b></sub></td>
 </tr>
 </table>
 
@@ -114,8 +117,7 @@
 3. תחת **Permissions → Repository** נותנים ל־**Contents** הרשאת **Read and write**.
 4. מדביקים את המפתח בדף הניהול.
 
-> [!NOTE]
-> המפתח נשמר רק בדפדפן שבו הוזן ונשלח רק ל־GitHub. בלי מפתח אפשר עדיין לערוך את הרשימה ולהוריד את `videos.json` להעלאה ידנית.
+> 🔒 <b>פרטיות:</b> המפתח נשמר רק בדפדפן שבו הוזן ונשלח רק ל־GitHub. בלי מפתח אפשר עדיין לערוך את הרשימה ולהוריד את `videos.json` להעלאה ידנית.
 
 <br>
 
@@ -130,8 +132,7 @@
 | **YouTube** | קישור לסרטון, Shorts או שידור | נגן יוטיוב עם הפקדים של האתר | 🛡️ מושתקות ומוסתרות |
 | **כל אתר אחר** | קוד הטמעה (`<iframe>`) | מסגרת מבודדת | תלוי במקור |
 
-> [!TIP]
-> קובץ ב־Google Drive חייב להיות משותף ל**"כל מי שיש לו את הקישור"**.
+> 💡 <b>טיפ:</b> קובץ ב־Google Drive חייב להיות משותף ל<b>"כל מי שיש לו את הקישור"</b>.
 
 <br>
 
@@ -151,8 +152,7 @@
 - לפתוח את האתר בדפדפן עם חוסם פרסומות, כמו [Brave](https://brave.com) או Firefox עם [uBlock Origin](https://ublockorigin.com).
 - להוסיף את הסרטון ממקור שאינו יוטיוב.
 
-> [!NOTE]
-> הוספת `?debug` לכתובת האתר מציגה בנגן את מה שיוטיוב מדווח בכל רגע. שימושי לאבחון אם פרסומת בכל זאת נראית.
+> 🔍 <b>אבחון:</b> הוספת `?debug` לכתובת האתר מציגה בנגן את מה שיוטיוב מדווח בכל רגע. שימושי לאבחון אם פרסומת בכל זאת נראית.
 
 <br>
 
