@@ -14,6 +14,7 @@
         up: '<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>',
         down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
         edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>',
+        play: '<svg viewBox="0 0 24 24"><path class="fill" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>',
         trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     };
 
@@ -39,8 +40,6 @@
         remove(key) { try { localStorage.removeItem(key); } catch { /* אחסון חסום */ } },
     };
 
-    const thumb = (id, quality = 'mqdefault') => `https://i.ytimg.com/vi/${id}/${quality}.jpg`;
-
     function toBase64(text) {
         const bytes = new TextEncoder().encode(text);
         let binary = '';
@@ -61,33 +60,120 @@
     }
 
     /* ============================================================
-       זיהוי קישורי יוטיוב
+       זיהוי מקורות וידאו
        ============================================================ */
-    function parseYouTubeId(input) {
-        const text = String(input || '').trim();
-        if (/^[\w-]{11}$/.test(text)) return text;
-        let url;
-        try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
-        const host = url.hostname.replace(/^(www|m|music)\./, '');
-        let id = null;
-        if (host === 'youtu.be') id = url.pathname.split('/')[1];
-        else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-            if (url.pathname === '/watch') id = url.searchParams.get('v');
-            else {
-                const m = url.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/?#]+)/);
-                if (m) id = m[1];
-            }
+    const SOURCE_LABELS = { youtube: 'YouTube', vimeo: 'Vimeo', drive: 'Google Drive', file: 'קובץ וידאו', embed: 'הטמעה' };
+    const sourceOf = (video) => video.source || 'youtube';
+    const isHttps = (url) => typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(url);
+
+    function isValid(video) {
+        if (!video || typeof video.id !== 'string' || !/^[\w-]{1,80}$/.test(video.id)) return false;
+        switch (sourceOf(video)) {
+            case 'youtube': return /^[\w-]{11}$/.test(video.id);
+            case 'vimeo': return /^\d+(:\w+)?$/.test(video.ref || '');
+            case 'drive': return /^[\w-]{10,}$/.test(video.ref || '');
+            case 'file':
+            case 'embed': return isHttps(video.url);
+            default: return false;
         }
-        return id && /^[\w-]{11}$/.test(id) ? id : null;
     }
 
-    async function fetchMeta(id) {
-        const target = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
-        const res = await fetch(`https://noembed.com/embed?url=${target}`, { referrerPolicy: 'no-referrer' });
+    function posterUrl(video) {
+        if (isHttps(video.thumb)) return video.thumb;
+        if (sourceOf(video) === 'youtube') return `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`;
+        if (sourceOf(video) === 'drive') return `https://drive.google.com/thumbnail?id=${video.ref}&sz=w640`;
+        return '';
+    }
+
+    function hash(text) {
+        let h = 5381;
+        for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+        return h.toString(36);
+    }
+
+    // מקבל קישור (או קוד הטמעה) ומחזיר את פרטי המקור, או null
+    function parseSource(input) {
+        let text = String(input || '').trim();
+        const iframe = text.match(/<iframe[^>]*\ssrc=["']([^"']+)["']/i);
+        const fromEmbedCode = !!iframe;
+        if (iframe) text = iframe[1].replace(/&amp;/g, '&');
+        if (/^[\w-]{11}$/.test(text)) return { source: 'youtube', id: text };
+
+        let url;
+        try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
+        if (!/\./.test(url.hostname)) return null;
+        url.protocol = 'https:';
+        const host = url.hostname.replace(/^(www|m|music)\./, '');
+        const path = url.pathname;
+
+        if (host === 'youtu.be' || host === 'youtube.com' || host === 'youtube-nocookie.com') {
+            let id = null;
+            if (host === 'youtu.be') id = path.split('/')[1];
+            else if (path === '/watch') id = url.searchParams.get('v');
+            else { const m = path.match(/^\/(?:embed|shorts|live|v)\/([^/?#]+)/); if (m) id = m[1]; }
+            return id && /^[\w-]{11}$/.test(id) ? { source: 'youtube', id } : null;
+        }
+
+        if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+            const m = path.match(/^\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/)?(\d+)(?:\/(\w+))?/);
+            if (!m) return null;
+            const key = m[2] || url.searchParams.get('h');
+            const ref = key && /^\w+$/.test(key) ? `${m[1]}:${key}` : m[1];
+            return { source: 'vimeo', id: `vimeo-${m[1]}`, ref, pageUrl: `https://vimeo.com/${m[1]}${key ? `/${key}` : ''}` };
+        }
+
+        if (host === 'drive.google.com' || host === 'docs.google.com') {
+            const m = path.match(/\/file\/d\/([\w-]{10,})/);
+            const ref = m ? m[1] : url.searchParams.get('id');
+            return ref && /^[\w-]{10,}$/.test(ref) ? { source: 'drive', id: `drive-${ref}`.slice(0, 80), ref } : null;
+        }
+
+        if (host === 'dropbox.com') {
+            url.hostname = 'www.dropbox.com';
+            url.searchParams.delete('dl');
+            url.searchParams.set('raw', '1');
+            return { source: 'file', id: `file-${hash(url.href)}`, url: url.href };
+        }
+
+        if (!isHttps(url.href)) return null;
+        const isFile = /\.(mp4|m4v|webm|ogv|ogg|mov|m3u8)$/i.test(path);
+        if (isFile) return { source: 'file', id: `file-${hash(url.href)}`, url: url.href };
+        return { source: 'embed', id: `embed-${hash(url.href)}`, url: url.href, uncertain: !fromEmbedCode };
+    }
+
+    async function fetchMeta(entry) {
+        let endpoint;
+        if (entry.source === 'youtube') {
+            endpoint = `https://noembed.com/embed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${entry.id}`)}`;
+        } else if (entry.source === 'vimeo') {
+            endpoint = `https://vimeo.com/api/oembed.json?width=1280&url=${encodeURIComponent(entry.pageUrl)}`;
+        } else {
+            return null;
+        }
+        const res = await fetch(endpoint, { referrerPolicy: 'no-referrer' });
+        if (res.status === 404 || res.status === 403) return { missing: true };
         if (!res.ok) throw new Error('meta');
         const data = await res.json();
         if (data.error || !data.title) return { missing: true };
-        return { title: data.title, channel: data.author_name || '' };
+        return { title: data.title, channel: data.author_name || '', thumb: entry.source === 'vimeo' ? data.thumbnail_url || '' : '' };
+    }
+
+    function titleFromUrl(url) {
+        try {
+            const name = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || '');
+            return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').trim();
+        } catch { return ''; }
+    }
+
+    // תמונה לסרטון, או רקע מעוצב כשאין
+    function posterNode(video) {
+        const blank = () => el('div', { class: 'ph' }, el('span', { class: 'ph__glyph', html: ICONS.play }));
+        const url = posterUrl(video);
+        if (!url) return blank();
+        const img = el('img', { alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+        img.addEventListener('error', () => img.replaceWith(blank()));
+        img.src = url;
+        return img;
     }
 
     /* ============================================================
@@ -135,7 +221,7 @@
     let editing = null;
     let busy = false;
 
-    const FIELDS = ['id', 'title', 'channel', 'category', 'description', 'addedAt'];
+    const FIELDS = ['id', 'source', 'ref', 'url', 'title', 'channel', 'category', 'description', 'thumb', 'addedAt'];
     function clean(video) {
         const out = {};
         for (const key of FIELDS) {
@@ -150,7 +236,7 @@
     function normalize(data) {
         const list = Array.isArray(data) ? data : (data && data.videos) || [];
         const seen = new Set();
-        return list.filter((v) => v && typeof v.id === 'string' && /^[\w-]{11}$/.test(v.id) && !seen.has(v.id) && seen.add(v.id)).map(clean);
+        return list.filter((v) => isValid(v) && !seen.has(v.id) && seen.add(v.id)).map(clean);
     }
 
     async function loadPublished() {
@@ -224,13 +310,14 @@
         const node = el('li', { class: `vitem${isNewDraft ? ' is-new' : ''}`, draggable: 'true', 'data-index': index },
             el('span', { class: 'vitem__handle', html: ICONS.grip, title: 'גרירה לשינוי סדר' }),
             el('div', { class: 'vitem__thumb' },
-                el('img', { src: thumb(video.id), alt: '', loading: 'lazy' }),
+                posterNode(video),
                 el('span', { class: 'vitem__pos' }, index + 1)),
             el('div', { class: 'vitem__info' },
                 el('div', { class: 'vitem__title', dir: 'auto' }, video.title || 'ללא כותרת'),
                 el('div', { class: 'vitem__meta' },
                     index === 0 ? el('span', { class: 'tag tag--feat' }, 'מוצג בראש האתר') : null,
                     isNewDraft ? el('span', { class: 'tag tag--draft' }, 'טרם פורסם') : null,
+                    sourceOf(video) !== 'youtube' ? el('span', { class: 'tag tag--src' }, SOURCE_LABELS[sourceOf(video)]) : null,
                     video.category ? el('span', { class: 'tag' }, video.category) : null,
                     video.channel ? el('span', { dir: 'auto' }, video.channel) : null)),
             el('div', { class: 'vitem__actions' },
@@ -281,6 +368,7 @@
         $('#edit-category').value = video.category || '';
         $('#edit-channel').value = video.channel || '';
         $('#edit-desc').value = video.description || '';
+        $('#edit-thumb').value = video.thumb || '';
         $('#edit-dialog').showModal();
     }
 
@@ -292,6 +380,7 @@
             category: $('#edit-category').value,
             channel: $('#edit-channel').value,
             description: $('#edit-desc').value,
+            thumb: isHttps($('#edit-thumb').value.trim()) ? $('#edit-thumb').value.trim() : '',
         });
         editing = null;
         render();
@@ -320,39 +409,61 @@
         lookupTimer = setTimeout(lookup, 200);
     }
 
+    const hidePreview = (message) => { $('#preview').hidden = true; pending = null; addMsg(message); };
+
+    function showPreviewThumb() {
+        const video = { ...pending, thumb: $('#thumb-input').value.trim() };
+        $('#preview-thumb').replaceChildren(posterNode(video));
+    }
+
     async function lookup() {
         const raw = $('#url-input').value.trim();
         const seq = ++lookupSeq;
-        if (!raw) { $('#preview').hidden = true; pending = null; addMsg(''); return; }
+        if (!raw) return hidePreview('');
 
-        const id = parseYouTubeId(raw);
-        if (!id) { $('#preview').hidden = true; pending = null; addMsg('זה לא נראה כמו קישור לסרטון ביוטיוב.'); return; }
-        if (draft.some((v) => v.id === id)) { $('#preview').hidden = true; pending = null; addMsg('הסרטון הזה כבר נמצא ברשימה.'); return; }
-        if (pending && pending.id === id) return;
+        const entry = parseSource(raw);
+        if (!entry) return hidePreview('לא זיהינו כאן קישור לסרטון. אפשר להדביק קישור מיוטיוב, Vimeo, Google Drive, Dropbox, קישור ישיר לקובץ וידאו, או קוד הטמעה.');
+        if (draft.some((v) => v.id === entry.id)) return hidePreview('הסרטון הזה כבר נמצא ברשימה.');
+        if (pending && pending.id === entry.id) return;
 
-        pending = { id };
-        $('#preview-img').src = thumb(id, 'hqdefault');
-        $('#title-input').value = '';
-        $('#channel-input').value = '';
+        pending = entry;
+        $('#add-form').querySelectorAll('#title-input, #channel-input, #thumb-input').forEach((input) => { input.value = ''; });
+        $('#thumb-field').hidden = entry.source === 'youtube';
+        $('#source-note').textContent = {
+            youtube: 'YouTube · פרסומות של יוטיוב מושתקות ומוסתרות, אך לא ניתן לדלג עליהן',
+            vimeo: 'Vimeo · ללא פרסומות',
+            drive: 'Google Drive · ללא פרסומות. ודאו שהקובץ משותף ל"כל מי שיש לו את הקישור"',
+            file: 'קובץ וידאו ישיר · ללא פרסומות, עם הנגן המלא של האתר',
+            embed: entry.uncertain
+                ? 'הטמעה כללית · ודאו שזה קישור הטמעה (embed) ולא עמוד רגיל, אחרת הסרטון לא ייטען'
+                : 'הטמעה כללית · חלונות קופצים וניווט החוצה חסומים',
+        }[entry.source];
+        if (entry.source === 'file' || entry.source === 'embed') $('#title-input').value = titleFromUrl(entry.url);
+        showPreviewThumb();
         $('#preview').hidden = false;
-        addMsg('מאתר את פרטי הסרטון…', true);
+        addMsg('');
 
-        try {
-            const meta = await fetchMeta(id);
-            if (seq !== lookupSeq) return;
-            if (meta.missing) {
-                addMsg('לא הצלחנו למצוא את הסרטון. ודאו שהוא ציבורי ושמותר להטמיע אותו, או מלאו את הכותרת ידנית.');
-            } else {
-                if (!$('#title-input').value) $('#title-input').value = meta.title;
-                if (!$('#channel-input').value) $('#channel-input').value = meta.channel;
-                addMsg('');
+        if (entry.source === 'youtube' || entry.source === 'vimeo') {
+            addMsg('מאתר את פרטי הסרטון…', true);
+            try {
+                const meta = await fetchMeta(entry);
+                if (seq !== lookupSeq) return;
+                if (!meta || meta.missing) {
+                    addMsg('לא הצלחנו למצוא את הסרטון. ודאו שהוא ציבורי ושמותר להטמיע אותו, או מלאו את הכותרת ידנית.');
+                } else {
+                    if (!$('#title-input').value) $('#title-input').value = meta.title;
+                    if (!$('#channel-input').value) $('#channel-input').value = meta.channel;
+                    if (meta.thumb && !$('#thumb-input').value) { $('#thumb-input').value = meta.thumb; showPreviewThumb(); }
+                    addMsg('');
+                }
+            } catch {
+                if (seq === lookupSeq) addMsg('לא ניתן היה להביא את הכותרת אוטומטית — אפשר להקליד אותה.', true);
             }
-        } catch {
-            if (seq === lookupSeq) addMsg('לא ניתן היה להביא את הכותרת אוטומטית — אפשר להקליד אותה.', true);
         }
         $('#title-input').focus();
     }
 
+    $('#thumb-input').addEventListener('change', () => { if (pending) showPreviewThumb(); });
     $('#url-input').addEventListener('input', onUrlInput);
     $('#url-input').addEventListener('paste', () => setTimeout(lookup, 0));
     $('#cancel-add').addEventListener('click', resetAdd);
@@ -377,8 +488,14 @@
         const title = $('#title-input').value.trim();
         if (!title) { addMsg('צריך כותרת לסרטון.'); $('#title-input').focus(); return; }
 
+        const thumbUrl = $('#thumb-input').value.trim();
+        if (thumbUrl && !isHttps(thumbUrl)) { addMsg('קישור התמונה צריך להתחיל ב־https://'); $('#thumb-input').focus(); return; }
         const video = clean({
             id: pending.id,
+            source: pending.source === 'youtube' ? '' : pending.source,
+            ref: pending.ref,
+            url: pending.url,
+            thumb: thumbUrl,
             title,
             channel: $('#channel-input').value,
             category: $('#category-input').value,

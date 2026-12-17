@@ -34,20 +34,6 @@
         try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* אחסון חסום */ }
     };
 
-    const thumb = (id, quality = 'hqdefault') => `https://i.ytimg.com/vi/${id}/${quality}.jpg`;
-
-    // יוטיוב מחזיר תמונת placeholder קטנה (120px) כשאין גרסת maxres — מזהים ונופלים לאיכות נמוכה יותר
-    function smartThumb(img, id, qualities = ['maxresdefault', 'sddefault', 'hqdefault']) {
-        let i = 0;
-        const next = () => { if (i < qualities.length) img.src = thumb(id, qualities[i++]); };
-        img.addEventListener('load', () => {
-            if (img.naturalWidth <= 120 && i < qualities.length) next();
-            else img.classList.add('is-loaded');
-        });
-        img.addEventListener('error', next);
-        next();
-    }
-
     function formatTime(sec) {
         sec = Math.max(0, Math.floor(sec || 0));
         const h = Math.floor(sec / 3600);
@@ -60,6 +46,89 @@
         const t = Date.parse(video.addedAt || '');
         return Number.isFinite(t) && Date.now() - t < NEW_DAYS * 864e5;
     };
+
+    /* ============================================================
+       מקורות וידאו
+       youtube — נגן יוטיוב עם פקדים משלנו
+       file    — קובץ וידאו ישיר (mp4 / webm / m3u8), נגן משלנו לגמרי
+       vimeo / drive / embed — הטמעה בתוך מסגרת מבודדת
+       ============================================================ */
+    const sourceOf = (video) => video.source || 'youtube';
+    const isHttps = (url) => typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(url);
+
+    function isValid(video) {
+        if (!video || typeof video.id !== 'string' || !/^[\w-]{1,80}$/.test(video.id)) return false;
+        switch (sourceOf(video)) {
+            case 'youtube': return /^[\w-]{11}$/.test(video.id);
+            case 'vimeo': return /^\d+(:\w+)?$/.test(video.ref || '');
+            case 'drive': return /^[\w-]{10,}$/.test(video.ref || '');
+            case 'file':
+            case 'embed': return isHttps(video.url);
+            default: return false;
+        }
+    }
+
+    const ytThumb = (id, quality = 'hqdefault') => `https://i.ytimg.com/vi/${id}/${quality}.jpg`;
+
+    // כתובת תמונה לסרטון, או מחרוזת ריקה אם אין
+    function posterUrl(video) {
+        if (isHttps(video.thumb)) return video.thumb;
+        if (sourceOf(video) === 'youtube') return ytThumb(video.id);
+        if (sourceOf(video) === 'drive') return `https://drive.google.com/thumbnail?id=${video.ref}&sz=w1280`;
+        return '';
+    }
+
+    function embedUrl(video) {
+        switch (sourceOf(video)) {
+            case 'vimeo': {
+                const [id, hash] = video.ref.split(':');
+                return `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1&title=0&byline=0&portrait=0${hash ? `&h=${hash}` : ''}`;
+            }
+            case 'drive': return `https://drive.google.com/file/d/${video.ref}/preview`;
+            case 'embed': return video.url;
+            default: return '';
+        }
+    }
+
+    // יוטיוב מחזיר תמונת placeholder קטנה (120px) כשאין גרסת maxres — מזהים ונופלים לאיכות נמוכה יותר
+    function smartThumb(img, id, qualities) {
+        let i = 0;
+        const next = () => { if (i < qualities.length) img.src = ytThumb(id, qualities[i++]); };
+        img.addEventListener('load', () => {
+            if (img.naturalWidth <= 120 && i < qualities.length) next();
+            else img.classList.add('is-loaded');
+        });
+        img.addEventListener('error', next);
+        next();
+    }
+
+    const placeholder = (video) => el('div', { class: 'ph', 'aria-hidden': 'true' },
+        el('span', { class: 'ph__glyph', html: ICON_PLAY }),
+        el('span', { class: 'ph__text', dir: 'auto' }, video.title));
+
+    // אלמנט תצוגה לסרטון: תמונה, פריים מתוך קובץ הווידאו, או רקע מעוצב
+    function media(video, { large = false, onImage } = {}) {
+        if (sourceOf(video) === 'youtube' && !isHttps(video.thumb)) {
+            const img = el('img', { alt: '', loading: large ? 'eager' : 'lazy', crossorigin: large ? 'anonymous' : null });
+            smartThumb(img, video.id, large ? ['maxresdefault', 'sddefault', 'hqdefault'] : ['hqdefault', 'mqdefault']);
+            if (onImage) img.addEventListener('load', () => onImage(img));
+            return img;
+        }
+        const fallback = () => {
+            if (sourceOf(video) !== 'file') return placeholder(video);
+            const frame = el('video', { src: `${video.url}#t=3`, preload: 'metadata', muted: true, playsinline: true, tabindex: '-1', 'aria-hidden': 'true' });
+            frame.addEventListener('loadeddata', () => frame.classList.add('is-loaded'));
+            frame.addEventListener('error', () => frame.replaceWith(placeholder(video)));
+            return frame;
+        };
+        const url = posterUrl(video);
+        if (!url) return fallback();
+        const img = el('img', { alt: '', loading: large ? 'eager' : 'lazy', referrerpolicy: 'no-referrer' });
+        img.addEventListener('load', () => img.classList.add('is-loaded'));
+        img.addEventListener('error', () => img.replaceWith(fallback()));
+        img.src = url;
+        return img;
+    }
 
     /* ============================================================
        מצב
@@ -85,7 +154,7 @@
         const list = Array.isArray(data) ? data : data.videos || [];
         const seen = new Set();
         return list.filter((v) => {
-            if (!v || typeof v.id !== 'string' || !/^[\w-]{11}$/.test(v.id) || seen.has(v.id)) return false;
+            if (!isValid(v) || seen.has(v.id)) return false;
             seen.add(v.id);
             v.title = String(v.title || '').replace(/\*+/g, ' ').replace(/\s+/g, ' ').trim() || 'ללא כותרת';
             return true;
@@ -112,10 +181,6 @@
             return;
         }
 
-        const bgImg = el('img', { alt: '', crossorigin: 'anonymous' });
-        smartThumb(bgImg, video.id);
-        bgImg.addEventListener('load', () => applyAmbient(bgImg));
-
         const resume = progressOf(video.id);
         const meta = [];
         if (isNew(video)) meta.push(el('span', { class: 'chip chip--new' }, 'חדש'));
@@ -124,7 +189,7 @@
         if (resume) meta.push(el('span', { class: 'dot' }), el('span', {}, `נותרו ${formatTime(resume.d - resume.t)}`));
 
         hero.append(
-            el('div', { class: 'hero__bg' }, bgImg),
+            el('div', { class: 'hero__bg' }, media(video, { large: true, onImage: applyAmbient })),
             el('div', { class: 'hero__content' },
                 el('div', { class: 'hero__eyebrow' }, 'מומלץ לצפייה'),
                 el('h1', { class: 'hero__title', dir: 'auto' }, video.title),
@@ -161,16 +226,13 @@
     }
 
     function card(video, index = 0) {
-        const img = el('img', { alt: '', loading: 'lazy' });
-        smartThumb(img, video.id, ['hqdefault', 'mqdefault']);
         const p = progressOf(video.id);
-
         return el('button', {
             class: 'card', style: `animation-delay:${Math.min(index, 12) * 45}ms`,
             'aria-label': `נגן: ${video.title}`, onclick: () => Player.open(video),
         },
             el('div', { class: 'card__thumb' },
-                img,
+                media(video),
                 isNew(video) ? el('div', { class: 'card__badges' }, el('span', { class: 'chip chip--new' }, 'חדש')) : null,
                 el('span', { class: 'card__play', html: ICON_PLAY }),
                 p ? el('div', { class: 'card__progress' }, el('i', { style: `width:${Math.round(p.ratio * 100)}%` })) : null
@@ -233,49 +295,140 @@
     const renderAll = () => { renderHero(); renderShelves(); };
 
     /* ============================================================
-       נגן — "צפייה נקייה"
-       הנגן של יוטיוב נטען בדומיין ללא עוגיות ומכוסה בשכבה משלנו:
-       אין מעקב, אין המלצות חיצוניות, אין קישורים שמוציאים מהאתר.
+       מנועי ניגון
+       כל מנוע מדווח מצבים דרך emit ומחזיר ממשק אחיד לפקדים.
+       ============================================================ */
+    const YT_HOST = 'https://www.youtube-nocookie.com';
+    let ytApi = null;
+
+    function loadYouTubeApi() {
+        if (ytApi) return ytApi;
+        ytApi = new Promise((resolve, reject) => {
+            if (window.YT && window.YT.Player) return resolve();
+            const prev = window.onYouTubeIframeAPIReady;
+            window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
+            const script = el('script', { src: 'https://www.youtube.com/iframe_api' });
+            script.onerror = () => { ytApi = null; reject(new Error('api')); };
+            document.head.append(script);
+            setTimeout(() => reject(new Error('timeout')), 12000);
+        });
+        return ytApi;
+    }
+
+    const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+
+    async function youtubeEngine(slot, video, start, emit) {
+        await loadYouTubeApi();
+        return new Promise((resolve) => {
+            const STATES = { 1: 'playing', 2: 'paused', 3: 'buffering', 0: 'ended' };
+            const yt = new YT.Player(slot, {
+                host: YT_HOST,
+                videoId: video.id,
+                width: '100%', height: '100%',
+                playerVars: {
+                    autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3,
+                    playsinline: 1, disablekb: 1, fs: 0, cc_load_policy: 0, hl: 'he',
+                    origin: location.origin, start: start || undefined,
+                },
+                events: {
+                    onReady: () => resolve({
+                        kind: 'youtube',
+                        play: () => safe(() => yt.playVideo()),
+                        pause: () => safe(() => yt.pauseVideo()),
+                        time: () => safe(() => yt.getCurrentTime(), 0) || 0,
+                        duration: () => safe(() => yt.getDuration(), 0) || 0,
+                        seek: (t) => safe(() => yt.seekTo(t, true)),
+                        volume: (v, muted) => safe(() => { yt.setVolume(v); muted ? yt.mute() : yt.unMute(); }),
+                        rate: (r) => safe(() => yt.setPlaybackRate(r)),
+                        destroy: () => safe(() => yt.destroy()),
+                    }),
+                    onStateChange: (e) => { if (STATES[e.data]) emit(STATES[e.data]); },
+                    onError: (e) => emit('error', e.data === 101 || e.data === 150 ? 'blocked' : 'missing'),
+                },
+            });
+        });
+    }
+
+    async function fileEngine(slot, video, start, emit) {
+        const media = el('video', { playsinline: true, preload: 'auto' });
+        slot.replaceWith(media);
+        let hls = null;
+
+        const isStream = /\.m3u8(\?|#|$)/i.test(video.url);
+        if (isStream && !media.canPlayType('application/vnd.apple.mpegurl')) {
+            await new Promise((resolve, reject) => {
+                if (window.Hls) return resolve();
+                const script = el('script', { src: 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js' });
+                script.onload = resolve;
+                script.onerror = () => reject(new Error('hls'));
+                document.head.append(script);
+            });
+            hls = new window.Hls();
+            hls.loadSource(video.url);
+            hls.attachMedia(media);
+            hls.on(window.Hls.Events.ERROR, (_, data) => { if (data.fatal) emit('error', 'missing'); });
+        } else {
+            media.src = video.url;
+        }
+
+        media.addEventListener('loadedmetadata', () => { if (start) media.currentTime = start; }, { once: true });
+        media.addEventListener('playing', () => emit('playing'));
+        media.addEventListener('pause', () => { if (!media.ended) emit('paused'); });
+        media.addEventListener('waiting', () => emit('buffering'));
+        media.addEventListener('ended', () => emit('ended'));
+        media.addEventListener('error', () => emit('error', 'missing'));
+
+        return {
+            kind: 'file',
+            // אם הדפדפן חוסם הפעלה אוטומטית — נשארים במצב מושהה, והקשה על המסך מפעילה
+            play: () => { const p = media.play(); if (p) p.catch(() => emit('paused')); },
+            pause: () => media.pause(),
+            time: () => media.currentTime || 0,
+            duration: () => (Number.isFinite(media.duration) ? media.duration : 0),
+            seek: (t) => { media.currentTime = t; },
+            volume: (v, muted) => { media.volume = v / 100; media.muted = muted; },
+            rate: (r) => { media.playbackRate = r; },
+            destroy: () => { if (hls) hls.destroy(); media.removeAttribute('src'); media.load(); },
+        };
+    }
+
+    /* ============================================================
+       נגן
        ============================================================ */
     const Player = (() => {
         const root = $('#player');
         const frame = $('#player-frame');
         const seek = $('#p-seek');
         const vol = $('#p-vol');
+        const poster = $('#player-poster');
         const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-        const YT_HOST = 'https://www.youtube-nocookie.com';
+        const AD_STALL_MS = 1500;
 
-        let yt = null;          // מופע YT.Player
+        let engine = null;      // מנוע הניגון הפעיל (null בהטמעה רגילה)
         let current = null;     // הסרטון הנוכחי
+        let status = 'idle';
         let ticker = 0, idleTimer = 0, watchdog = 0, pauseTimer = 0, countdown = 0;
-        let seeking = false, hasPlayed = false, lastSave = 0, apiPromise = null;
-
-        function loadApi() {
-            if (apiPromise) return apiPromise;
-            apiPromise = new Promise((resolve, reject) => {
-                if (window.YT && window.YT.Player) return resolve();
-                const prev = window.onYouTubeIframeAPIReady;
-                window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
-                const script = el('script', { src: 'https://www.youtube.com/iframe_api' });
-                script.onerror = () => { apiPromise = null; reject(new Error('api')); };
-                document.head.append(script);
-                setTimeout(() => reject(new Error('timeout')), 12000);
-            });
-            return apiPromise;
-        }
+        let seeking = false, hasPlayed = false, lastSave = 0, speed = 1;
+        let lastTime = 0, stalledFor = 0, adMode = false;
 
         const setClass = (name, on) => root.classList.toggle(name, !!on);
-        const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+
+        function setPoster(img, video) {
+            const url = posterUrl(video);
+            img.hidden = !url;
+            if (url) img.src = url; else img.removeAttribute('src');
+        }
 
         function open(video, { push = true } = {}) {
             if (!video) return;
             teardown();
             current = video;
             hasPlayed = false;
+            status = 'loading';
 
             $('#p-title').textContent = video.title;
             $('#p-sub').textContent = [video.category, video.channel].filter(Boolean).join(' · ');
-            $('#player-poster').src = thumb(video.id, 'hqdefault');
+            setPoster(poster, video);
             $('#player-end').hidden = true;
             $('#player-error').hidden = true;
             $('#p-next').hidden = !nextOf(video);
@@ -287,66 +440,77 @@
 
             if (push) history.pushState({ player: video.id }, '', `#v=${video.id}`);
 
+            const source = sourceOf(video);
+            if (source !== 'youtube' && source !== 'file') { openEmbed(embedUrl(video), video); return; }
+
             const resume = progressOf(video.id);
             const slot = el('div');
             frame.replaceChildren(slot);
+            const create = source === 'file' ? fileEngine : youtubeEngine;
 
-            loadApi().then(() => {
-                if (current !== video) return;
-                yt = new YT.Player(slot, {
-                    host: YT_HOST,
-                    videoId: video.id,
-                    width: '100%', height: '100%',
-                    playerVars: {
-                        autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3,
-                        playsinline: 1, disablekb: 1, fs: 0, cc_load_policy: 0, hl: 'he',
-                        origin: location.origin, start: resume ? Math.floor(resume.t) : undefined,
-                    },
-                    events: { onReady, onStateChange, onError },
-                });
+            create(slot, video, resume ? Math.floor(resume.t) : 0, (event, detail) => {
+                if (current === video) onEngineEvent(event, detail);
+            }).then((created) => {
+                if (current !== video) { created.destroy(); return; }
+                engine = created;
+                setClass('is-native', engine.kind === 'file');
+                engine.volume(prefs.volume, prefs.muted);
+                syncVolumeUI();
+                engine.play();
+                ticker = setInterval(tick, 250);
+                // יוטיוב: אם הדפדפן חסם הפעלה אוטומטית, נותנים להקיש ישירות על הנגן
+                if (engine.kind === 'youtube') {
+                    watchdog = setTimeout(() => { if (!hasPlayed) { setClass('is-direct', true); setClass('is-loading', false); } }, 3500);
+                }
             }).catch(() => {
-                // ה-API של יוטיוב חסום — נגן בסיסי כגיבוי
                 if (current !== video) return;
-                frame.replaceChildren(el('iframe', {
-                    src: `${YT_HOST}/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`,
-                    allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', allowfullscreen: true,
-                    referrerpolicy: 'strict-origin-when-cross-origin', title: video.title,
-                }));
-                root.className = 'player is-direct is-fallback';
-                $('#player-hint').style.display = 'none';
+                if (source === 'youtube') {
+                    // ה-API של יוטיוב חסום — נגן בסיסי כגיבוי
+                    openEmbed(`${YT_HOST}/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`, video);
+                } else {
+                    onEngineEvent('error', 'missing');
+                }
             });
         }
 
-        function onReady() {
-            if (!yt) return;
-            safe(() => { yt.setVolume(prefs.volume); prefs.muted ? yt.mute() : yt.unMute(); });
-            syncVolumeUI();
-            safe(() => yt.playVideo());
-            ticker = setInterval(tick, 250);
-            // אם הדפדפן חסם הפעלה אוטומטית — נותנים למשתמש להקיש ישירות על הנגן
-            watchdog = setTimeout(() => { if (!hasPlayed) { setClass('is-direct', true); setClass('is-loading', false); } }, 3500);
+        // הטמעה במסגרת מבודדת: בלי חלונות קופצים ובלי ניווט של הדף החוצה
+        function openEmbed(url, video) {
+            frame.replaceChildren(el('iframe', {
+                src: url, title: video.title,
+                sandbox: 'allow-scripts allow-same-origin allow-presentation allow-forms',
+                allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture',
+                allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin',
+            }));
+            status = 'embed';
+            root.className = 'player is-embed';
         }
 
-        function onStateChange(e) {
-            const S = YT.PlayerState;
+        function onEngineEvent(event, detail) {
             clearTimeout(pauseTimer);
-            if (e.data === S.PLAYING) {
+            if (event === 'error') return showError(detail);
+            if (event === 'playing') {
+                status = 'playing';
                 hasPlayed = true;
                 clearTimeout(watchdog);
                 root.classList.remove('is-loading', 'is-paused', 'is-direct', 'is-ended');
                 setClass('is-playing', true);
+                setClass('has-played', true);
                 $('#player-end').hidden = true;
                 wake();
-            } else if (e.data === S.BUFFERING) {
+            } else if (event === 'buffering') {
                 setClass('is-loading', true);
-            } else if (e.data === S.PAUSED) {
+            } else if (event === 'paused') {
                 // השהיה קצרה: דילוג בזמן יוצר PAUSED רגעי שלא צריך להציג
                 pauseTimer = setTimeout(() => {
+                    status = 'paused';
+                    endAd();
                     root.classList.remove('is-playing', 'is-loading');
                     setClass('is-paused', true);
-                    save(true);
+                    save();
                 }, 180);
-            } else if (e.data === S.ENDED) {
+            } else if (event === 'ended') {
+                status = 'ended';
+                endAd();
                 root.classList.remove('is-playing', 'is-loading', 'is-paused');
                 setClass('is-ended', true);
                 delete progress[current.id];
@@ -355,23 +519,57 @@
             }
         }
 
-        function onError(e) {
+        function showError(kind) {
             clearTimeout(watchdog);
+            endAd();
+            status = 'error';
             root.className = 'player has-error';
-            const blocked = e.data === 101 || e.data === 150;
-            $('#player-error-text').textContent = blocked
+            const source = sourceOf(current);
+            $('#player-error-text').textContent = kind === 'blocked'
                 ? 'בעל הסרטון לא מאפשר להטמיע אותו באתרים אחרים.'
                 : 'ייתכן שהסרטון הוסר או שהקישור שגוי.';
-            $('#player-error-link').href = `https://www.youtube.com/watch?v=${current.id}`;
+            const link = $('#player-error-link');
+            link.hidden = source !== 'youtube' && source !== 'file';
+            link.href = source === 'youtube' ? `https://www.youtube.com/watch?v=${current.id}` : current.url || '#';
+            link.textContent = source === 'youtube' ? 'פתיחה ביוטיוב' : 'פתיחת הקובץ';
             $('#player-error').hidden = false;
         }
 
         function tick() {
-            if (!yt || !yt.getCurrentTime) return;
-            const t = safe(() => yt.getCurrentTime(), 0);
-            const d = safe(() => yt.getDuration(), 0);
+            if (!engine) return;
+            const t = engine.time();
+            const d = engine.duration();
             if (!seeking) setSeekUI(t, d);
-            if (root.classList.contains('is-playing') && Date.now() - lastSave > 5000) save();
+            watchForAd(t);
+            if (status === 'playing' && !adMode && Date.now() - lastSave > 5000) save();
+        }
+
+        /* ---------- מסך פרסומת (יוטיוב) ----------
+           יוטיוב לא מדווח על פרסומות. הסימן היחיד שנראה מבחוץ: הנגן "מנגן"
+           אבל הזמן בסרטון לא מתקדם. במצב כזה משתיקים ומכסים עד שהסרטון ממשיך. */
+        function watchForAd(t) {
+            if (!engine || engine.kind !== 'youtube' || seeking) return;
+            if (status !== 'playing' || root.classList.contains('is-loading')) { stalledFor = 0; lastTime = t; return; }
+            if (Math.abs(t - lastTime) < 0.01) {
+                stalledFor += 250;
+                if (stalledFor >= AD_STALL_MS && !adMode) {
+                    adMode = true;
+                    engine.volume(prefs.volume, true);
+                    setClass('is-ad', true);
+                }
+            } else {
+                stalledFor = 0;
+                endAd();
+            }
+            lastTime = t;
+        }
+
+        function endAd() {
+            stalledFor = 0;
+            if (!adMode) return;
+            adMode = false;
+            setClass('is-ad', false);
+            if (engine) engine.volume(prefs.volume, prefs.muted);
         }
 
         function setSeekUI(t, d) {
@@ -382,48 +580,46 @@
             $('#p-dur').textContent = formatTime(d);
         }
 
-        function save(force) {
-            if (!yt || !current || !hasPlayed) return;
-            const t = safe(() => yt.getCurrentTime(), 0);
-            const d = safe(() => yt.getDuration(), 0);
+        function save() {
+            if (!engine || !current || !hasPlayed) return;
+            const t = engine.time();
+            const d = engine.duration();
             if (!d) return;
             lastSave = Date.now();
             if (t / d >= 0.95) delete progress[current.id];
             else progress[current.id] = { t: Math.floor(t), d: Math.floor(d), at: Date.now() };
             writeJSON(PROGRESS_KEY, progress);
-            if (force) lastSave = Date.now();
         }
 
         /* ---------- פעולות ---------- */
         function toggle() {
-            if (!yt || !yt.getPlayerState) return;
-            const playing = safe(() => yt.getPlayerState(), -1) === YT.PlayerState.PLAYING;
-            safe(() => (playing ? yt.pauseVideo() : yt.playVideo()));
+            if (!engine) return;
+            if (status === 'playing') engine.pause(); else engine.play();
             wake();
         }
         function jump(delta) {
-            if (!yt || !yt.getCurrentTime) return;
-            const d = safe(() => yt.getDuration(), 0);
-            const t = Math.max(0, Math.min(d || Infinity, safe(() => yt.getCurrentTime(), 0) + delta));
-            safe(() => yt.seekTo(t, true));
+            if (!engine) return;
+            const d = engine.duration();
+            const t = Math.max(0, Math.min(d || Infinity, engine.time() + delta));
+            engine.seek(t);
             setSeekUI(t, d);
+            wake();
+        }
+        function applyVolume() {
+            if (engine) engine.volume(prefs.volume, prefs.muted || adMode);
+            writeJSON(PREFS_KEY, prefs);
+            syncVolumeUI();
             wake();
         }
         function setVolume(v) {
             prefs.volume = Math.max(0, Math.min(100, Math.round(v)));
             prefs.muted = prefs.volume === 0;
-            safe(() => { yt.setVolume(prefs.volume); prefs.muted ? yt.mute() : yt.unMute(); });
-            writeJSON(PREFS_KEY, prefs);
-            syncVolumeUI();
-            wake();
+            applyVolume();
         }
         function toggleMute() {
             prefs.muted = !prefs.muted;
             if (!prefs.muted && prefs.volume === 0) prefs.volume = 60;
-            safe(() => { prefs.muted ? yt.mute() : (yt.unMute(), yt.setVolume(prefs.volume)); });
-            writeJSON(PREFS_KEY, prefs);
-            syncVolumeUI();
-            wake();
+            applyVolume();
         }
         function syncVolumeUI() {
             const v = prefs.muted ? 0 : prefs.volume;
@@ -432,11 +628,10 @@
             setClass('is-muted', v === 0);
         }
         function cycleSpeed() {
-            if (!yt || !yt.getPlaybackRate) return;
-            const now = safe(() => yt.getPlaybackRate(), 1);
-            const next = SPEEDS[(SPEEDS.indexOf(now) + 1) % SPEEDS.length] || 1;
-            safe(() => yt.setPlaybackRate(next));
-            $('#p-speed').textContent = `${next}×`;
+            if (!engine) return;
+            speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] || 1;
+            engine.rate(speed);
+            $('#p-speed').textContent = `${speed}×`;
             wake();
         }
         function toggleFullscreen() {
@@ -468,7 +663,7 @@
             clearInterval(countdown);
             if (next) {
                 $('#end-label').textContent = 'הסרטון הבא';
-                $('#end-thumb').src = thumb(next.id, 'hqdefault');
+                setPoster($('#end-thumb'), next);
                 $('#end-title').textContent = next.title;
                 endCard.hidden = false;
                 let left = 8;
@@ -490,27 +685,30 @@
         function goNext() {
             const next = current && nextOf(current);
             if (!next) return;
-            save(true);
+            save();
             open(next, { push: false });
             replaceHash(next.id);
         }
 
         function replay() {
+            if (!engine) return;
             clearInterval(countdown);
             $('#player-end').hidden = true;
             root.classList.remove('is-ended');
             setClass('is-loading', true);
-            safe(() => { yt.seekTo(0, true); yt.playVideo(); });
+            engine.seek(0);
+            engine.play();
         }
 
         /* ---------- סגירה ---------- */
         function teardown() {
-            save(true);
+            save();
             clearInterval(ticker); clearInterval(countdown);
             clearTimeout(idleTimer); clearTimeout(watchdog); clearTimeout(pauseTimer);
-            if (yt) { safe(() => yt.destroy()); yt = null; }
+            adMode = false; stalledFor = 0; lastTime = 0; speed = 1;
+            if (engine) { engine.destroy(); engine = null; }
             frame.replaceChildren();
-            $('#player-hint').style.display = '';
+            status = 'idle';
             $('#p-speed').textContent = '1×';
         }
 
@@ -552,16 +750,15 @@
         vol.addEventListener('input', () => setVolume(+vol.value));
 
         seek.addEventListener('input', () => {
+            if (!engine) return;
             seeking = true;
-            const d = safe(() => yt.getDuration(), 0);
             const ratio = seek.value / 1000;
             seek.style.setProperty('--p', `${ratio * 100}%`);
-            $('#p-cur').textContent = formatTime(ratio * d);
+            $('#p-cur').textContent = formatTime(ratio * engine.duration());
             wake();
         });
         seek.addEventListener('change', () => {
-            const d = safe(() => yt.getDuration(), 0);
-            safe(() => yt.seekTo((seek.value / 1000) * d, true));
+            if (engine) engine.seek((seek.value / 1000) * engine.duration());
             seeking = false;
         });
 
@@ -595,8 +792,8 @@
                 close({ fromHistory: true });
             }
         });
-        window.addEventListener('pagehide', () => save(true));
-        document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+        window.addEventListener('pagehide', save);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
         return { open, close };
     })();
@@ -622,7 +819,7 @@
         .then((videos) => {
             state.videos = videos;
             renderAll();
-            const match = location.hash.match(/^#v=([\w-]{11})$/);
+            const match = location.hash.match(/^#v=([\w-]+)$/);
             const linked = match && videos.find((v) => v.id === match[1]);
             if (linked) {
                 history.replaceState(null, '', location.pathname + location.search);
