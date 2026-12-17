@@ -308,10 +308,27 @@ video[aria-hidden='true'] { pointer-events: none; background: var(--surface-2); 
 /* פרסומת מזוהה: הנגן מושתק ומכוסה עד שהסרטון ממשיך */
 .player.is-guard .player__cover, .player.is-ad .player__cover { opacity: 1; transition: none; }
 .player.is-guard .spinner { opacity: 1; }
-/* חלון קטן בפינה, במקום שבו יוטיוב מציג את כפתור הדילוג, כדי שאפשר יהיה ללחוץ עליו */
+/* חלון בפינה, במקום שבו יוטיוב מציג את כפתור הדילוג, כדי שאפשר יהיה לראות וללחוץ עליו */
+.player { --skip-w: min(300px, 46%); --skip-top: 180px; --skip-bottom: 28px; }
 .player.is-ad .player__cover, .player.is-ad .player__shield {
     clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
-        calc(100% - 250px) calc(100% - 150px), 100% calc(100% - 150px), 100% calc(100% - 40px), calc(100% - 250px) calc(100% - 40px), calc(100% - 250px) calc(100% - 150px));
+        calc(100% - var(--skip-w)) calc(100% - var(--skip-top)), 100% calc(100% - var(--skip-top)),
+        100% calc(100% - var(--skip-bottom)), calc(100% - var(--skip-w)) calc(100% - var(--skip-bottom)),
+        calc(100% - var(--skip-w)) calc(100% - var(--skip-top)));
+}
+/* גם אחרי "הקישו להפעלה": בזמן פרסומת רק החלון מעביר הקשות לנגן, כדי שלא ייפתח אתר המפרסם */
+.player.is-ad .player__shield { pointer-events: auto; cursor: default; }
+.player.is-ad .player__hint { opacity: 0; }
+.player__skiphint {
+    position: absolute; right: 0; bottom: var(--skip-top); width: var(--skip-w); z-index: 2;
+    display: none; padding: 8px 12px; text-align: center; font-size: 0.86rem; color: #fff;
+    background: rgba(0, 0, 0, 0.6); border-radius: 10px 10px 0 0; pointer-events: none;
+}
+.player.is-ad .player__skiphint { display: block; }
+.player.is-ad::after {
+    content: ''; position: absolute; right: 0; bottom: var(--skip-bottom); width: var(--skip-w);
+    height: calc(var(--skip-top) - var(--skip-bottom)); border: 2px solid rgba(255, 255, 255, 0.7); border-right: 0;
+    border-radius: 0 0 0 10px; pointer-events: none; box-sizing: border-box;
 }
 .player.is-ad .player__bottom { opacity: 0; pointer-events: none; }
 .player__debug { position: absolute; left: 10px; bottom: 170px; z-index: 9; margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.8); color: #7CFC9A; font: 12px/1.5 ui-monospace, monospace; pointer-events: none; }
@@ -481,3 +498,5 @@ input[type='range'].seek::-moz-range-thumb, input[type='range'].vol__range::-moz
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+@media (max-width: 1000px) { .player.is-ad .player__cover-note { padding-right: var(--skip-w); padding-left: 12px; } }

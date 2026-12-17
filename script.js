@@ -579,8 +579,10 @@
                     guard = false;
                     if (d && !known) { durations[current.id] = Math.round(d); writeJSON(DURATIONS_KEY, durations); }
                     uncover();
-                } else if (Date.now() - guardSince > 2500 && (status === 'playing' || foreign)) {
-                    setClass('is-ad', true); // ההמתנה מתארכת — כנראה פרסומת פתיחה
+                } else if (Date.now() - guardSince > 1500 && (advancing || status === 'playing' || foreign)) {
+                    // משהו מתנגן אבל זה לא הסרטון עצמו — פרסומת פתיחה.
+                    // (בנייד יוטיוב מדווח בזמן פרסומת על שעון שמתקדם בלי מצב "ניגון")
+                    setClass('is-ad', true);
                 }
             } else if (suspicious && !adMode && status !== 'paused') {
                 adMode = true;
