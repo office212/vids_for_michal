@@ -11,8 +11,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=7">
-    <link rel="stylesheet" href="admin.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="admin.css?v=8">
 </head>
 <body class="admin">
 
@@ -39,7 +39,7 @@
 
         <header class="admin__head">
             <h1>ניהול הספרייה</h1>
-            <p>הדביקו קישור ליוטיוב, סדרו את הרשימה ופרסמו. השינויים עולים לאתר תוך כדקה.</p>
+            <p>הדביקו קישור לסרטון מכל מקור, סדרו את הרשימה ופרסמו. השינויים עולים לאתר תוך כדקה.</p>
         </header>
 
         <!-- חיבור -->
@@ -71,13 +71,13 @@
             <form id="add-form" novalidate>
                 <div class="row">
                     <input class="input input--lg" id="url-input" type="text" inputmode="url" dir="ltr"
-                           placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false" aria-label="קישור לסרטון ביוטיוב">
+                           placeholder="YouTube · Vimeo · Google Drive · Dropbox · קובץ mp4 · קוד הטמעה" autocomplete="off" spellcheck="false" aria-label="קישור לסרטון">
                     <button class="btn btn--ghost" type="button" id="paste-btn">הדבקה</button>
                 </div>
                 <p class="form-msg" id="add-msg" role="alert"></p>
 
                 <div class="preview" id="preview" hidden>
-                    <div class="preview__thumb"><img id="preview-img" alt=""></div>
+                    <div class="preview__side"><div class="preview__thumb" id="preview-thumb"></div><p class="source-note" id="source-note"></p></div>
                     <div class="preview__fields">
                         <label class="field">
                             <span>כותרת</span>
@@ -97,6 +97,10 @@
                         <label class="field">
                             <span>תיאור קצר <em>(לא חובה)</em></span>
                             <textarea class="input" id="desc-input" dir="auto" rows="2" maxlength="400"></textarea>
+                        </label>
+                        <label class="field" id="thumb-field" hidden>
+                            <span>תמונה ממוזערת — קישור <em>(לא חובה)</em></span>
+                            <input class="input" id="thumb-input" type="text" inputmode="url" dir="ltr" maxlength="500" placeholder="https://..." spellcheck="false">
                         </label>
                         <div class="row row--end">
                             <label class="check"><input type="checkbox" id="top-input" checked> להציג ראשון (מומלץ)</label>
@@ -143,6 +147,7 @@
                 <label class="field"><span>ערוץ</span><input class="input" id="edit-channel" type="text" dir="auto" maxlength="100"></label>
             </div>
             <label class="field"><span>תיאור קצר</span><textarea class="input" id="edit-desc" dir="auto" rows="3" maxlength="400"></textarea></label>
+            <label class="field"><span>תמונה ממוזערת — קישור <em>(לא חובה)</em></span><input class="input" id="edit-thumb" type="text" inputmode="url" dir="ltr" maxlength="500" placeholder="https://..." spellcheck="false"></label>
             <div class="row row--end">
                 <button class="btn btn--ghost btn--sm" type="button" id="edit-cancel">ביטול</button>
                 <button class="btn btn--primary" type="submit" value="save">שמירה</button>
@@ -174,6 +179,6 @@
 
     <div class="toasts" id="toasts" aria-live="polite"></div>
 
-    <script src="admin.js?v=7"></script>
+    <script src="admin.js?v=8"></script>
 </body>
 </html>
