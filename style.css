@@ -309,7 +309,7 @@ video[aria-hidden='true'] { pointer-events: none; background: var(--surface-2); 
 .player.is-guard .player__cover, .player.is-ad .player__cover { opacity: 1; transition: none; }
 .player.is-guard .spinner { opacity: 1; }
 /* חלון בפינה, במקום שבו יוטיוב מציג את כפתור הדילוג, כדי שאפשר יהיה לראות וללחוץ עליו */
-.player { --skip-w: min(300px, 46%); --skip-top: 180px; --skip-bottom: 28px; }
+.player { --skip-w: min(200px, 50%); --skip-top: 84px; --skip-bottom: 6px; }
 .player.is-ad .player__cover, .player.is-ad .player__shield {
     clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
         calc(100% - var(--skip-w)) calc(100% - var(--skip-top)), 100% calc(100% - var(--skip-top)),
@@ -318,10 +318,10 @@ video[aria-hidden='true'] { pointer-events: none; background: var(--surface-2); 
 }
 /* גם אחרי "הקישו להפעלה": בזמן פרסומת רק החלון מעביר הקשות לנגן, כדי שלא ייפתח אתר המפרסם */
 .player.is-ad .player__shield { pointer-events: auto; cursor: default; }
-.player.is-ad .player__hint { opacity: 0; }
+.player.is-ad .player__hint { opacity: 0 !important; }
 .player__skiphint {
     position: absolute; right: 0; bottom: var(--skip-top); width: var(--skip-w); z-index: 2;
-    display: none; padding: 8px 12px; text-align: center; font-size: 0.86rem; color: #fff;
+    display: none; padding: 6px 8px; text-align: center; font-size: 0.78rem; line-height: 1.3; color: #fff;
     background: rgba(0, 0, 0, 0.6); border-radius: 10px 10px 0 0; pointer-events: none;
 }
 .player.is-ad .player__skiphint { display: block; }
