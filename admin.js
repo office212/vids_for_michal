@@ -324,7 +324,7 @@
                 el('button', { class: 'icon-btn', html: ICONS.up, title: 'למעלה', 'aria-label': 'הזזה למעלה', disabled: index === 0, onclick: () => move(index, index - 1) }),
                 el('button', { class: 'icon-btn', html: ICONS.down, title: 'למטה', 'aria-label': 'הזזה למטה', disabled: index === draft.length - 1, onclick: () => move(index, index + 1) }),
                 el('button', { class: 'icon-btn', html: ICONS.edit, title: 'עריכה', 'aria-label': 'עריכה', onclick: () => openEdit(index) }),
-                el('button', { class: 'icon-btn icon-btn--danger', html: ICONS.trash, title: 'הסרה', 'aria-label': 'הסרה', onclick: () => remove(index) }))
+                el('button', { class: 'btn btn--danger btn--sm vitem__remove', html: ICONS.trash, title: 'הסרת הסרטון מהאתר', 'aria-label': `הסרת הסרטון ${video.title || ''}`.trim(), onclick: () => remove(index) }, 'הסרה'))
         );
 
         node.addEventListener('dragstart', (e) => {
@@ -358,7 +358,10 @@
     function remove(index) {
         const [video] = draft.splice(index, 1);
         render();
-        toast('הסרטון הוסר מהרשימה', { action: { label: 'ביטול', run: () => { draft.splice(Math.min(index, draft.length), 0, video); render(); } } });
+        // סרטון שטרם פורסם לא נמצא באתר, ולכן אין מה לפרסם כדי להסיר אותו
+        const live = JSON.parse(baseline).some((v) => v.id === video.id);
+        const next = !live ? '' : token ? ' לחצו "פרסום לאתר" כדי להסיר אותו גם מהאתר.' : ' כדי להסיר אותו גם מהאתר צריך להתחבר ולפרסם.';
+        toast(`הסרטון הוסר מהרשימה.${next}`, { timeout: 8000, action: { label: 'ביטול', run: () => { draft.splice(Math.min(index, draft.length), 0, video); render(); } } });
     }
 
     function openEdit(index) {
